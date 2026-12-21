@@ -1,0 +1,16 @@
+.local/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*-apiKey-*.csv
+.venv/
+*.sqlite*
+*.db
+*.log
+*.pem
+*.key
+credentials*.csv
+*.csv
+!samples/orders.csv
+/dist/

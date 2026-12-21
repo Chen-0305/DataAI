@@ -1,0 +1,32 @@
+{
+  "model": "qwen3.8-max",
+  "suggestions": [
+    "抽象图形",
+    "3D渲染",
+    "蓝绿渐变",
+    "立体线条",
+    "标志设计",
+    "几何形状",
+    "无限符号",
+    "数字艺术"
+  ],
+  "suggested_at": "2026-12-21T18:24:02.253+08:00",
+  "evaluated_at": "2026-12-07T17:17:35+08:00",
+  "predictions": {
+    "refund-period": [
+      "2026-10"
+    ],
+    "same-import-duplicate": [
+      "只保留先出现的一条"
+    ],
+    "reject-invalid-orders": [
+      "A",
+      "B",
+      "C"
+    ],
+    "channel-month-bucket": [
+      "按自然月",
+      "用订单日期"
+    ]
+  }
+}
