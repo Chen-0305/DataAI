@@ -20,6 +20,7 @@ PAGES = ROOT / "pages"
 OUTPUT = ROOT / "dist"
 LOGO = "dongfang-xuanjia.png"
 SCRIPTS = ("orders.js", "workflow.js", "answers.js", "tagging.js", "demo.js")
+SHARED_SCRIPTS = ("governance-checks.js", "governance.js", "app.js")
 TRIAL_ORIGIN = "https://dataai-label-48h-7m9q.cwenbin689.chatgpt.site"
 TRIAL_END = datetime(2026, 12, 30, 7, 45, tzinfo=timezone.utc)
 
@@ -72,6 +73,7 @@ def create_seed(db):
         "status": {"configured": False, "sync_mode": "demo", "model": MODEL,
                    "data": storage.status(), "documents": documents},
         "workflow": workflow, "records": records, "images": [image], "tagPrompt": IMAGE_TAG_PROMPT,
+        "governance": json.loads((ROOT / "governance_defaults.json").read_text(encoding="utf-8")),
         "documents": [storage.document(doc["id"]) for doc in documents],
         "rows": rows, "columns": COLUMNS, "statuses": STATUSES, "trace": trace,
     }
@@ -79,10 +81,10 @@ def create_seed(db):
 
 def public_html(trial_enabled):
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    scripts = []
-    for name in ("seed.js", *SCRIPTS, "app.js"):
+    def asset(name):
         revision = hashlib.sha256((OUTPUT / name).read_bytes()).hexdigest()[:12]
-        scripts.append(f'<script src="{name}?v={revision}" defer></script>')
+        return f"{name}?v={revision}"
+    scripts = [f'<script src="{asset(name)}" defer></script>' for name in ("seed.js", *SCRIPTS, *SHARED_SCRIPTS)]
     extra_origin = f" {TRIAL_ORIGIN}" if trial_enabled else ""
     policy = (f"default-src 'self'; connect-src 'self' https://*.aliyuncs.com{extra_origin}; "
               "img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
@@ -92,8 +94,9 @@ def public_html(trial_enabled):
         </label>"""
     replacements = {
         '<link rel="stylesheet" href="/styles.css">':
-            f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n  <link rel="stylesheet" href="styles.css">',
-        '<script src="/app.js" defer></script>': "\n  ".join(scripts),
+            f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n  <link rel="stylesheet" href="{asset("styles.css")}">',
+        '<link rel="stylesheet" href="/governance.css">': f'<link rel="stylesheet" href="{asset("governance.css")}">',
+        "\n  ".join(f'<script src="/{name}" defer></script>' for name in SHARED_SCRIPTS): "\n  ".join(scripts),
         f'src="/{LOGO}"': f'src="{LOGO}"',
         '本机数据存储</strong><small>SQLite': '在线演示</strong><small>刷新后恢复样例',
         '千问智能问数': '智能问数',
@@ -128,7 +131,7 @@ def build():
     OUTPUT.mkdir(exist_ok=True)
     for name in SCRIPTS:
         shutil.copyfile(PAGES / name, OUTPUT / name)
-    for name in ("app.js", "styles.css", LOGO):
+    for name in (*SHARED_SCRIPTS, "styles.css", "governance.css", LOGO):
         shutil.copyfile(WEB / name, OUTPUT / name)
     data = json.dumps(seed, ensure_ascii=False, separators=(",", ":"))
     (OUTPUT / "seed.js").write_text(f"const demoSeed = {data};\n", encoding="utf-8")

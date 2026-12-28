@@ -1,5 +1,66 @@
 "use strict";
 
+// Mirror the local catalog's validation and revision checks without writing to disk.
+function createDemoGovernance(initial) {
+  const state = structuredClone(initial);
+  const rules = ["acceptance", "duplicate", "documents", "images"];
+  const categories = ["命名规范", "指标口径", "质量要求", "数据安全"];
+  const scopes = ["业务订单", "知识文档", "业务图片", "全部数据"];
+
+  function text(value, label, limit, multiline = false) {
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    if (!trimmed || [...trimmed].length > limit) throw new Error(label + "须为 1 至 " + limit + " 个字。");
+    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]/u.test(trimmed)
+      || (!multiline && /[\r\n\t]/.test(trimmed))) throw new Error(label + "含有无效字符。");
+    if (/\bsk-[\w-]{16,}/.test(trimmed)) throw new Error("请移除疑似密钥后再保存。");
+    return trimmed;
+  }
+
+  function saveStandard(item) {
+    const fields = ["name", "category", "scope", "description", "enabled"];
+    if (!item || typeof item !== "object" || fields.some((key) => !Object.hasOwn(item, key))
+      || Object.keys(item).some((key) => key !== "id" && !fields.includes(key))) throw new Error("请填写完整的规范。");
+    if (!categories.includes(item.category) || !scopes.includes(item.scope) || typeof item.enabled !== "boolean") {
+      throw new Error("请检查规范的分类、适用范围和状态。");
+    }
+    const standard = {
+      ...item, name: text(item.name, "规范名称", 50), description: text(item.description, "规范说明", 500, true),
+    };
+    if (state.standards.some((row) => row.id !== item.id && row.scope === standard.scope && row.name === standard.name)) {
+      throw new Error("同一适用范围内已有同名规范。");
+    }
+    if (!Object.hasOwn(item, "id")) {
+      state.standards.unshift({ ...standard, id: "custom-" + state.revision });
+      return;
+    }
+    const index = state.standards.findIndex((row) => row.id === item.id);
+    if (index < 0) throw new Error("未找到该规范，请刷新后重试。");
+    state.standards[index] = standard;
+  }
+
+  return function governance(payload) {
+    if (payload === undefined) return structuredClone(state);
+    if (!Number.isSafeInteger(payload?.revision) || payload.revision < 1) {
+      throw new Error("治理配置版本无效，请刷新后重试。");
+    }
+    if (payload.revision !== state.revision) {
+      throw Object.assign(new Error("治理配置已更新，请刷新后重试。"), { status: 409 });
+    }
+    const fields = Object.keys(payload).sort().join(",");
+    if (fields === "revision,standard") {
+      saveStandard(payload.standard);
+    } else if (fields === "enabled,revision,rule") {
+      if (!rules.includes(payload.rule) || typeof payload.enabled !== "boolean") throw new Error("请检查治理规则和状态。");
+      state.disabled_rules = state.disabled_rules.filter((rule) => rule !== payload.rule);
+      if (!payload.enabled) state.disabled_rules.push(payload.rule);
+    } else {
+      throw new Error("请提交一项规范或规则变更。");
+    }
+    state.revision++;
+    return structuredClone(state);
+  };
+}
+
 // The Pages build loads only bundled examples. Browser imports live in this tab.
 function createBrowserDemo(seed) {
   const initial = seed.status.data.last_import;
@@ -7,6 +68,7 @@ function createBrowserDemo(seed) {
   const orderVersion = seed.workflow.datasets.find((dataset) => dataset.kind === "orders");
   seed.orders = seed.records[orderVersion.id];
   const workflow = createDemoWorkflow(seed);
+  const governance = createDemoGovernance(seed.governance);
   const orders = createDemoOrders(seed);
   const suggest = createDemoTagger(seed.tagPrompt, seed.status.model);
   const imageUrls = new Map(seed.images.map((image) => [image.id, image.image_ref]));
@@ -87,6 +149,7 @@ function createBrowserDemo(seed) {
 
   async function request(path, payload) {
     if (path === "/api/status") return seed.status;
+    if (path === "/api/governance") return governance(payload);
     if (path.startsWith("/api/workflow")) return workflow.request(path, payload);
     if (path === "/api/ask") return getDemoAnswer(seed, payload.question);
     if (path === "/api/import/documents") return addDocument(payload);

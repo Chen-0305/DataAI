@@ -227,9 +227,12 @@ def _trace_fields(raw_fields, cleaned, invalid_field, source_columns):
     return fields
 
 
-def _save_trace_row(db, import_id, row, outcome, reason, raw_fields, source_columns, *, cleaned=None, invalid_field=None):
+def _save_trace_row(db, import_id, row, outcome, reason, raw_fields, source_columns, *,
+                    cleaned=None, invalid_field=None, duplicate_type=None):
     evidence = {"row": row, "outcome": outcome, "reason": reason,
                 "fields": _trace_fields(raw_fields, cleaned, invalid_field, source_columns)}
+    if duplicate_type:
+        evidence["duplicate_type"] = duplicate_type
     payload = json.dumps(evidence, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     db.execute("INSERT INTO order_import_trace(import_id, row_number, payload) VALUES (?, ?, ?)",
                (import_id, row, zlib.compress(payload, level=3)))
@@ -279,14 +282,14 @@ def _ingest_orders(db, source, records, source_columns):
         if order_id in seen:
             counts["batch_duplicates"] += 1
             _save_trace_row(db, import_id, row, "duplicate", "订单号在本批已出现，保留首条通过校验的记录。",
-                            raw_fields, source_columns, cleaned=cleaned)
+                            raw_fields, source_columns, cleaned=cleaned, duplicate_type="batch")
             continue
         seen.add(order_id)
         previous = db.execute("SELECT * FROM orders WHERE order_id = ?", (order_id,)).fetchone()
         if previous is not None and tuple(previous) == order:
             counts["existing_duplicates"] += 1
             _save_trace_row(db, import_id, row, "duplicate", "与库中同订单号记录一致，跳过写入。",
-                            raw_fields, source_columns, cleaned=cleaned)
+                            raw_fields, source_columns, cleaned=cleaned, duplicate_type="existing")
             continue
         db.execute(UPSERT_ORDER, order)
         if previous is None:

@@ -22,6 +22,7 @@ from urllib.request import Request, build_opener
 
 from data_store import Store, cleaning_preview, sample_rows
 from document_extract import DOCUMENT_FORMATS
+from governance_store import GovernanceConflict, GovernanceStore
 from image_store import BusinessImageConflict, IMAGE_EXTENSIONS, ImageStore, TagConflict
 from intelligence import NoRedirect, Qwen, ServiceError, ask
 from workflow_evaluation import run_evaluation
@@ -42,6 +43,9 @@ STATIC = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+    "/governance.css": ("governance.css", "text/css; charset=utf-8"),
+    "/governance.js": ("governance.js", "application/javascript; charset=utf-8"),
+    "/governance-checks.js": ("governance-checks.js", "application/javascript; charset=utf-8"),
     "/dongfang-xuanjia.png": ("dongfang-xuanjia.png", "image/png"),
 }
 IMPORT_TRACE_PATH = re.compile(r"/api/imports/([1-9][0-9]{0,17})/trace")
@@ -159,6 +163,7 @@ class WorkflowService:
 class Application(ThreadingHTTPServer):
     def __init__(self, port, store, db_path, source, qwen, *, lan=None, image_tagger=None, workflow=None):
         self.store = store
+        self.governance = GovernanceStore(db_path)
         self.workflow = workflow if workflow is not None else WorkflowService(db_path, qwen)
         self.image_tagger = image_tagger if image_tagger is not None else ImageTagger(ImageStore(db_path), qwen)
         self.images = self.image_tagger.images
@@ -196,7 +201,7 @@ class Handler(BaseHTTPRequestHandler):
             route(urlsplit(self.path).path)
         except ServiceError as error:
             self.write_json({"error": str(error)}, error.status)
-        except (TagConflict, BusinessImageConflict) as error:
+        except (TagConflict, BusinessImageConflict, GovernanceConflict) as error:
             self.write_json({"error": str(error)}, 409)
         except (ValueError, csv.Error) as error:
             self.write_json({"error": str(error)}, 400)
@@ -230,6 +235,8 @@ class Handler(BaseHTTPRequestHandler):
             self.write_json({"orders": sample_rows()})
         elif path == "/api/demo/cleaning":
             self.write_json({"import": cleaning_preview()})
+        elif path == "/api/governance":
+            self.write_json(self.server.governance.overview())
         elif path == "/api/workflow":
             self.write_json(self.server.workflow.store.overview())
         elif (dataset_path := DATASET_PATH.fullmatch(path)) and dataset_path[2] in {None, "download"}:
@@ -298,6 +305,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/sync":
             self.read_json(1024)
             self.write_json({"import": self.server.sync()})
+        elif path == "/api/governance":
+            self.write_json(self.server.governance.update(self.read_json(8192)))
         elif path == "/api/import/orders":
             filename, content = self.read_upload(ORDERS_BYTES, {".csv"})
             self.write_json({"import": store.import_csv(filename, content)})

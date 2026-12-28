@@ -1,0 +1,54 @@
+{
+  "revision": 1,
+  "disabled_rules": [],
+  "standards": [
+    {
+      "id": "net-sales",
+      "name": "净销售额统计口径",
+      "category": "指标口径",
+      "scope": "业务订单",
+      "description": "仅统计已完成和已退款订单，逐笔用订单金额减去退款金额后汇总，单位为元。退款计入原订单月份。",
+      "enabled": true
+    },
+    {
+      "id": "order-id",
+      "name": "订单号命名与去重",
+      "category": "命名规范",
+      "scope": "业务订单",
+      "description": "订单号、订单编号、orderId 统一映射为 order_id。同一批次内按订单号保留首条有效记录，后续批次可更新已有订单。",
+      "enabled": true
+    },
+    {
+      "id": "order-validation",
+      "name": "订单日期与金额校验",
+      "category": "质量要求",
+      "scope": "业务订单",
+      "description": "订单日期须有效，订单金额须非负且最多保留两位小数。退款金额不得超过订单金额，已取消和待付款订单不得有退款。",
+      "enabled": true
+    },
+    {
+      "id": "document-source",
+      "name": "知识文档来源登记",
+      "category": "质量要求",
+      "scope": "知识文档",
+      "description": "每份文档应保留标题和来源文件名，便于复核问数结果时找到原始资料。",
+      "enabled": true
+    },
+    {
+      "id": "image-review",
+      "name": "图片标签人工复核",
+      "category": "质量要求",
+      "scope": "业务图片",
+      "description": "业务系统标签和千问建议供人工选择。质检要求每张图片至少有一个正式标签，且已完成人工复核。",
+      "enabled": true
+    },
+    {
+      "id": "sensitive-data",
+      "name": "敏感信息保护",
+      "category": "数据安全",
+      "scope": "全部数据",
+      "description": "导入或对外交付前应检查敏感信息，移除密钥、口令和未授权的个人信息。向千问发送图片前应确认缩略图可对外提供。",
+      "enabled": true
+    }
+  ]
+}
