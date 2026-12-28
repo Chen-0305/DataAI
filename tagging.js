@@ -1,7 +1,115 @@
 "use strict";
 
+function createTaggingTrial(input, config) {
+  const hint = document.getElementById("image-suggest-hint");
+  const label = input.closest("label");
+  const originalHint = hint.textContent;
+  const storageKey = "DataAI:tagging-trial";
+  const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "button button-outline";
+  toggle.hidden = true;
+  hint.after(toggle);
+  let token = "";
+  let active = false;
+  let timer;
+
+  function switchMode(useTrial, notice = "") {
+    active = useTrial;
+    input.value = "";
+    label.hidden = active;
+    toggle.hidden = !token;
+    toggle.textContent = active ? "使用自己的密钥" : "切回临时标注";
+    if (!active) {
+      hint.textContent = notice + originalHint;
+      return;
+    }
+    const end = new Date(config.expires).toLocaleString("zh-CN", {
+      timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "medium", hour12: false,
+    });
+    hint.textContent = `48 小时临时标注，至北京时间 ${end}。点击生成建议会通过临时服务将缩略图发送给千问。`;
+  }
+
+  function endTrial(notice) {
+    clearTimeout(timer);
+    token = "";
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch { /* Storage may be disabled. */ }
+    switchMode(false, notice);
+  }
+
+  function readLink() {
+    const incoming = location.hash.startsWith("#images?trial=");
+    let value = incoming ? location.hash.slice("#images?trial=".length) : "";
+    if (incoming) history.replaceState(history.state, "", "#images");
+    if (!config || !/^https:\/\/[a-z0-9.-]+\/api\/label$/.test(config.url) || !Number.isSafeInteger(config.expires)) {
+      if (incoming) endTrial("临时标注链接已失效。");
+      return;
+    }
+    if (!incoming) {
+      try {
+        const stored = JSON.parse(sessionStorage.getItem(storageKey));
+        if (stored?.url === config.url && stored.expires === config.expires) value = stored.token;
+      } catch { /* Only this tab's memory is available. */ }
+    }
+    if (!tokenPattern.test(value)) {
+      if (incoming) endTrial("临时标注链接无效。");
+      return;
+    }
+    const remaining = config.expires - Date.now();
+    if (remaining <= 0) {
+      endTrial("临时标注已到期。");
+      return;
+    }
+    token = value;
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify({ url: config.url, expires: config.expires, token }));
+    } catch { /* The link still works until this tab reloads. */ }
+    clearTimeout(timer);
+    timer = setTimeout(() => endTrial("临时标注已到期。"), remaining);
+    switchMode(true);
+  }
+
+  toggle.addEventListener("click", () => switchMode(!active));
+  window.addEventListener("hashchange", () => {
+    if (location.hash.startsWith("#images?trial=")) readLink();
+  });
+  readLink();
+
+  async function send(blob) {
+    if (!active || Date.now() >= config.expires) {
+      if (active) endTrial("临时标注已到期。");
+      throw new Error("请确认当前标注方式后重试。");
+    }
+    const current = token;
+    let response;
+    try {
+      response = await fetch(config.url, {
+        method: "POST", redirect: "error", credentials: "omit", referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(40000), body: blob,
+        headers: { Authorization: "Bearer " + current, "Content-Type": "image/webp" },
+      });
+    } catch {
+      throw new Error("临时标注服务连接失败，请重试或切换到自己的密钥。");
+    }
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = { 401: "临时标注链接无效。", 403: "临时标注不可用。", 410: "临时标注已到期。", 429: "临时标注已达到调用上限。" };
+      const message = result?.error || errors[response.status] || "临时标注服务暂时不可用，请稍后重试。";
+      if (current === token && errors[response.status]) endTrial(message);
+      throw new Error(message);
+    }
+    return result?.tags;
+  }
+
+  return { isActive: () => active, send };
+}
+
 function createDemoTagger(prompt, model) {
   const input = document.getElementById("demo-credentials");
+  const trial = createTaggingTrial(input, typeof demoSeed === "undefined" ? null : demoSeed.trial);
   document.getElementById("image-editor").addEventListener("close", () => { input.value = ""; });
 
   async function readCredentials() {
@@ -52,12 +160,11 @@ function createDemoTagger(prompt, model) {
     context.fillStyle = "#fff";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, Math.floor((canvas.width - width) / 2), Math.floor((canvas.height - height) / 2), width, height);
-    return canvas.toDataURL("image/webp", 0.86);
+    return canvas;
   }
 
-  function parseTags(response) {
-    const values = JSON.parse(response.choices[0].message.content).tags;
-    if (!Array.isArray(values)) throw new Error();
+  function parseTags(values) {
+    if (!Array.isArray(values)) throw new Error("千问返回的标签格式无效，请重试。");
     const tags = new Map();
     for (const value of values) {
       if (typeof value !== "string") continue;
@@ -71,8 +178,14 @@ function createDemoTagger(prompt, model) {
   }
 
   return async function suggest(imageURL) {
+    if (trial.isActive()) {
+      const canvas = await thumbnail(imageURL);
+      const preview = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.86));
+      if (preview?.type !== "image/webp") throw new Error("当前浏览器无法生成 WebP 缩略图。");
+      return parseTags(await trial.send(preview));
+    }
     const { key, url } = await readCredentials();
-    const preview = await thumbnail(imageURL);
+    const preview = (await thumbnail(imageURL)).toDataURL("image/webp", 0.86);
     const messages = [
       { role: "system", content: prompt },
       { role: "user", content: [
@@ -103,7 +216,8 @@ function createDemoTagger(prompt, model) {
       throw new Error(errors[response.status] || "百炼暂时无法响应，请稍后重试。");
     }
     try {
-      return parseTags(await response.json());
+      const result = await response.json();
+      return parseTags(JSON.parse(result.choices[0].message.content).tags);
     } catch {
       throw new Error("千问返回的标签格式无效，请重试。");
     }
