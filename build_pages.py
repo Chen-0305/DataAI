@@ -1,7 +1,9 @@
 """Build the public browser demo using an isolated database and the bundled samples."""
 
+import hashlib
 import json
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -18,6 +20,8 @@ PAGES = ROOT / "pages"
 OUTPUT = ROOT / "dist"
 LOGO = "dongfang-xuanjia.png"
 SCRIPTS = ("orders.js", "workflow.js", "answers.js", "tagging.js", "demo.js")
+TRIAL_ORIGIN = "https://dataai-label-48h-7m9q.cwenbin689.chatgpt.site"
+TRIAL_END = datetime(2026, 12, 30, 7, 45, tzinfo=timezone.utc)
 
 
 class SampleAnswers:
@@ -73,10 +77,14 @@ def create_seed(db):
     }
 
 
-def public_html():
+def public_html(trial_enabled):
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    scripts = "\n  ".join(f'<script src="{name}" defer></script>' for name in ("seed.js", *SCRIPTS, "app.js"))
-    policy = ("default-src 'self'; connect-src 'self' https://*.aliyuncs.com; "
+    scripts = []
+    for name in ("seed.js", *SCRIPTS, "app.js"):
+        revision = hashlib.sha256((OUTPUT / name).read_bytes()).hexdigest()[:12]
+        scripts.append(f'<script src="{name}?v={revision}" defer></script>')
+    extra_origin = f" {TRIAL_ORIGIN}" if trial_enabled else ""
+    policy = (f"default-src 'self'; connect-src 'self' https://*.aliyuncs.com{extra_origin}; "
               "img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
               "base-uri 'none'; object-src 'none'; form-action 'none'")
     file_input = """<label class="field-label">实时标注用的百炼密钥 CSV
@@ -85,7 +93,7 @@ def public_html():
     replacements = {
         '<link rel="stylesheet" href="/styles.css">':
             f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n  <link rel="stylesheet" href="styles.css">',
-        '<script src="/app.js" defer></script>': scripts,
+        '<script src="/app.js" defer></script>': "\n  ".join(scripts),
         f'src="/{LOGO}"': f'src="{LOGO}"',
         '本机数据存储</strong><small>SQLite': '在线演示</strong><small>刷新后恢复样例',
         '千问智能问数': '智能问数',
@@ -115,6 +123,8 @@ def public_html():
 def build():
     with TemporaryDirectory() as temp:
         seed = create_seed(Path(temp) / "samples.sqlite3")
+    if datetime.now(timezone.utc) < TRIAL_END:
+        seed["trial"] = {"url": TRIAL_ORIGIN + "/api/label", "expires": int(TRIAL_END.timestamp() * 1000)}
     OUTPUT.mkdir(exist_ok=True)
     for name in SCRIPTS:
         shutil.copyfile(PAGES / name, OUTPUT / name)
@@ -122,7 +132,7 @@ def build():
         shutil.copyfile(WEB / name, OUTPUT / name)
     data = json.dumps(seed, ensure_ascii=False, separators=(",", ":"))
     (OUTPUT / "seed.js").write_text(f"const demoSeed = {data};\n", encoding="utf-8")
-    (OUTPUT / "index.html").write_text(public_html(), encoding="utf-8")
+    (OUTPUT / "index.html").write_text(public_html("trial" in seed), encoding="utf-8")
     (OUTPUT / ".nojekyll").touch()
 
 
