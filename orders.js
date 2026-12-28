@@ -168,10 +168,12 @@ function createDemoOrders(seed) {
       const previous = orders.get(id);
       if (seen.has(id)) {
         counts.batch_duplicates++;
+        detail.duplicate_type = "batch";
         detail.outcome = "duplicate";
         detail.reason = "订单号在本批已出现，保留首条通过校验的记录。";
       } else if (previous && schema.every(({ target }) => previous[target] === order[target])) {
         counts.existing_duplicates++;
+        detail.duplicate_type = "existing";
         detail.outcome = "duplicate";
         detail.reason = "与库中同订单号记录一致，跳过写入。";
       } else {

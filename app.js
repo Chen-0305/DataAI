@@ -2,8 +2,8 @@
 
 const browserDemo = window.dataAIPreview;
 const get = (id) => document.getElementById(id);
-const names = { overview: "首页", data: "数据处理", knowledge: "业务知识库", images: "图片标签", datasets: "数据集管理", evaluation: "能力评测", ask: "智能问数" };
-const workflowViews = new Set(["overview", "datasets", "evaluation"]);
+const names = { overview: "首页", data: "数据处理", governance: "数据治理", knowledge: "业务知识库", images: "图片标签", datasets: "数据集管理", evaluation: "能力评测", ask: "智能问数" };
+const workflowViews = new Set(["datasets", "evaluation"]);
 const workflowAnchors = { "cleaning-trace": "data", "dataset-build-panel": "datasets", "dataset-delivery-panel": "datasets", "dataset-training-panel": "datasets" };
 const datasetKinds = {
   orders: ["清洗后订单数据", "将已校验并入库的订单导出为结构化 JSONL。"],
@@ -13,12 +13,6 @@ const datasetKinds = {
   rag: ["知识检索语料（RAG）", "将知识文档导出为供检索使用的语料。"],
   image_labels: ["已复核图片标签", "导出已复核图片的引用、来源和正式标签。"],
 };
-const productionStageLinks = [
-  ["清洗治理", "字段转换、去重与入库", "#data"],
-  ["文档解析", "导入并检索业务文档", "#knowledge"],
-  ["自动标注与复核", "生成建议并确认标签", "#images"],
-  ["质量验收", "查看逐行明细与拒绝原因", "#cleaning-trace"],
-];
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
 const kinds = { data: "数据查询", knowledge: "知识问答", mixed: "数据与口径", unsupported: "超出数据范围" };
 const statuses = { completed: "已完成", refunded: "已退款", pending: "待处理", cancelled: "已取消", canceled: "已取消", paid: "已付款" };
@@ -45,8 +39,6 @@ let traceStage = "clean";
 let traceExample = null;
 let tracePage = null;
 let workflow = null;
-let workflowStatus = null;
-let workflowStage = "production";
 let workflowLoading = false;
 let workflowLoad = 0;
 let workflowError = "";
@@ -98,7 +90,7 @@ function route() {
   const requested = window.location.hash.slice(1);
   if (requested === "main-content") return;
   const anchorView = Object.hasOwn(workflowAnchors, requested) ? workflowAnchors[requested] : null;
-  const current = anchorView || (Object.hasOwn(names, requested) ? requested : "overview");
+  const current = requested.startsWith("governance/") ? "governance" : anchorView || (Object.hasOwn(names, requested) ? requested : "overview");
   const previous = document.querySelector("[data-view]:not([hidden])")?.dataset.view;
   for (const section of document.querySelectorAll("[data-view]")) section.hidden = section.dataset.view !== current;
   for (const link of document.querySelectorAll("[data-nav]")) {
@@ -107,6 +99,7 @@ function route() {
   }
   get("breadcrumb-current").textContent = names[current];
   document.title = `${names[current]} · DataAI`;
+  governance.navigate(current === "governance" ? requested : null);
   if (previous !== current) {
     window.scrollTo(0, 0);
     if (current === "images") refreshImages();
@@ -115,6 +108,29 @@ function route() {
   if (anchorView) requestAnimationFrame(() => get(requested).scrollIntoView({ block: "start" }));
   renderWorkflowError();
   if (workflowViews.has(current) && (previous !== current || !workflow)) refreshWorkflow();
+}
+
+// Open a quality finding on its actual page, even for rows beyond the first 25.
+function showOrderIssue(job, row) {
+  latestImport = job;
+  traceMode = "actual";
+  traceStage = row.outcome === "duplicate" ? "write" : "clean";
+  traceExample = null;
+  get("trace-show-changes").checked = false;
+  const importId = job.trace.import_id;
+  tracePage = {
+    key: `import:${importId}`, importId, total: job.trace.total_rows,
+    offset: Math.floor((row.row - 1) / tracePageSize) * tracePageSize,
+    rows: null, loading: false, error: "", reveal: row.row,
+  };
+  window.location.hash = "cleaning-trace";
+}
+
+function showGovernedImages(keyword) {
+  get("image-search").value = keyword;
+  get("image-filter").value = "all";
+  get("image-review-filter").value = "all";
+  window.location.hash = "images";
 }
 
 function showEmpty(target, message) {
@@ -367,7 +383,7 @@ function renderTraceRows(job, demo) {
   get("trace-rows-message").textContent = page.error;
   get("trace-rows-error").hidden = !page.error;
   const rows = importId === null ? stored.slice(page.offset, page.offset + tracePageSize) : page.rows || [];
-  const active = rows.find((example) => example.row === traceExample?.row) || rows[0];
+  const active = rows.find((example) => example.row === (page.reveal || traceExample?.row)) || rows[0];
   const list = get("trace-examples");
   list.hidden = page.loading || Boolean(page.error);
   list.classList.toggle("paged", rows.length > 10);
@@ -391,6 +407,10 @@ function renderTraceRows(job, demo) {
     showEmpty(list, "这批暂无可查看的清洗明细。");
   }
   renderTraceFields(active);
+  if (active && page.reveal) {
+    page.reveal = false;
+    list.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+  }
 }
 
 function traceValue(value, cents = false) {
@@ -493,8 +513,6 @@ async function refreshStatus() {
       get("ask-model-name").textContent = status.model ? `阿里云百炼 · ${status.model}` : "阿里云百炼";
     }
     const data = status.data;
-    workflowStatus = { configured: status.configured, model: status.model, syncMode: status.sync_mode, import: data.last_import };
-    renderWorkflowOverview();
     get("metric-revenue").textContent = yuan.format(data.revenue);
     get("metric-orders").textContent = number.format(data.orders);
     get("metric-completed").textContent = number.format(data.completed);
@@ -1015,67 +1033,6 @@ function linkUpload(trigger, input, callback) {
   });
 }
 
-function workflowStageContent(stage) {
-  const sources = workflow?.sources;
-  const value = (key) => number.format(sources?.[key] || 0);
-  const sourceCounts = sources ? `${value("orders")} 条订单、${value("documents")} 份业务文档、${value("images")} 张图片` : "业务订单、文档和图片";
-  const intake = workflowStatus?.import;
-  const entry = workflowStatus?.syncMode === "live" ? "同步已连接的业务系统，或导入订单 CSV。" : "同步内置样例，或导入业务系统导出的订单 CSV。";
-  const model = workflowStatus?.configured ? `已配置 ${workflowStatus.model}。` : "可查看当前服务配置。";
-  const stages = {
-    sources: ["数据来源", `当前工作台汇集${sourceCounts}。`, [["订单记录", "查看已入库订单", "#data"], ["业务文档", "查看知识库", "#knowledge"], ["业务图片", "查看图片来源与标签", "#images"]]],
-    intake: ["同步接入", intake ? `${entry} 最近一次接收 ${number.format(intake.received)} 行。` : entry, [["接入与导入", "同步订单或选择 CSV", "#data"], ["导入文件", "上传业务文档", "#knowledge"], ["图片接入", "查看业务系统图片接口", "#images"]]],
-    production: ["数据生产", "整理结构化记录、解析业务文档，并复核图片标签。", productionStageLinks],
-    datasets: ["数据集管理", "将本机数据生成固定版本，查看实际样本并按用途导出。", [["生成数据集", "选择清洗后订单、知识语料等用途", "#dataset-build-panel"]]],
-    delivery: ["数据集交付", "登记指定版本，下载对应 JSONL 文件。", [["查看交付记录", "按版本核对交付文件", "#dataset-delivery-panel"], ["选择数据集版本", "预览后登记交付", "#datasets"]]],
-    training: ["模型开发与训练", "从 SFT 数据集准备训练用 JSONL 与配置清单。", [["查看训练材料", "下载训练用文件", "#dataset-training-panel"], ["选择 SFT 版本", "准备训练材料", "#datasets"]]],
-    evaluation: ["能力评测", "使用标准答案对照千问实际作答，记录通过率和典型案例。", [["运行评测", "选择已经生成的评测集", "#evaluation"]]],
-    deployment: ["业务部署", `当前服务入口为 ${window.location.origin}。${model}`, [["智能问数", "用订单与知识库回答业务问题", "#ask"], ["图片标签", "在工作台复核图片", "#images"], ["查看服务状态", "读取当前服务响应", "/api/status"]]],
-  };
-  if (browserDemo) {
-    stages.evaluation = ["能力评测", "查看已保存的千问作答，逐题对照参考答案。", [["回放评测", "查看示例题与指标", "#evaluation"]]];
-    stages.deployment = ["业务部署", "在线演示运行在浏览器中。下载源码可以在本机运行完整服务。", [
-      ["智能问数", "查询订单和业务口径", "#ask"], ["图片标签", "用自己的百炼账号生成建议", "#images"],
-      ["GitHub 仓库", "查看完整代码和启动说明", browserDemo.repository],
-    ]];
-  }
-  return stages[stage];
-}
-
-function renderWorkflowOverview() {
-  const data = workflow;
-  const source = data?.sources;
-  const latest = workflowStatus?.import;
-  const summaries = {
-    sources: source ? `${number.format(source.orders)} 条订单 · ${number.format(source.documents)} 份文档 · ${number.format(source.images)} 张图片` : "—",
-    intake: latest ? `最近接入 ${number.format(latest.received)} 行` : "同步或文件导入",
-    production: source ? `${number.format(source.reviewed_images)} 张图片已复核` : "清洗、解析与标注",
-    datasets: data ? `${number.format(data.datasets.length)} 个版本` : "—",
-    delivery: data ? `${number.format(data.deliveries.length)} 条交付记录` : "—",
-    training: data ? `${number.format(data.training.length)} 份训练材料` : "—",
-    evaluation: data ? `${number.format(data.evaluations.length)} 次评测` : "—",
-    deployment: "当前工作台入口",
-  };
-  for (const item of document.querySelectorAll("[data-workflow-summary]")) item.textContent = summaries[item.dataset.workflowSummary];
-  const [title, text, destinations] = workflowStageContent(workflowStage);
-  const links = element("div", "workflow-links");
-  for (const [caption, detail, url] of destinations) {
-    const link = element("a", "workflow-link");
-    link.href = url;
-    if (url === "/api/status" || url === browserDemo?.repository) {
-      link.target = "_blank";
-      link.rel = "noopener";
-    }
-    const wording = element("span");
-    wording.append(element("strong", "", caption), element("small", "", detail));
-    link.append(wording, icon("chevron"));
-    links.append(link);
-  }
-  get("workflow-stage-detail").replaceChildren(element("h3", "", title), element("p", "", text), links);
-  get("workflow-refresh").disabled = workflowLoading;
-  get("workflow-refresh-label").textContent = workflowLoading ? "正在刷新…" : "刷新进度";
-}
-
 function renderWorkflowError() {
   const current = document.querySelector("[data-view]:not([hidden])")?.dataset.view;
   get("workflow-error-message").textContent = workflowError;
@@ -1083,7 +1040,6 @@ function renderWorkflowError() {
 }
 
 function renderWorkflow() {
-  renderWorkflowOverview();
   renderWorkflowDatasets();
   renderWorkflowEvaluations();
   renderWorkflowError();
@@ -1280,14 +1236,6 @@ async function runWorkflowAction(key, path, payload, noticeId, collection, field
   }
 }
 
-for (const button of document.querySelectorAll("[data-workflow-stage]")) {
-  button.addEventListener("click", () => {
-    workflowStage = button.dataset.workflowStage;
-    for (const stage of document.querySelectorAll("[data-workflow-stage]")) stage.setAttribute("aria-pressed", String(stage === button));
-    renderWorkflowOverview();
-  });
-}
-get("workflow-refresh").addEventListener("click", () => Promise.all([refreshStatus(), refreshWorkflow()]));
 get("workflow-retry").addEventListener("click", refreshWorkflow);
 get("dataset-kind").addEventListener("change", renderDatasetKind);
 get("dataset-build-form").addEventListener("submit", (event) => {
@@ -1392,5 +1340,6 @@ for (const form of [get("hero-form"), get("ask-form")]) {
 for (const prompt of document.querySelectorAll("[data-question]")) {
   prompt.addEventListener("click", () => ask(prompt.dataset.question));
 }
+const governance = createGovernance();
 route();
 refreshStatus();

@@ -6,17 +6,24 @@
   <meta name="theme-color" content="#f3f9fc">
   <title>DataAI · 业务数据工作台</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.aliyuncs.com https://dataai-label-48h-7m9q.cwenbin689.chatgpt.site; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'none'">
-  <link rel="stylesheet" href="styles.css">
-  <script src="seed.js?v=184429fcbc1f" defer></script>
-  <script src="orders.js?v=55c6bf672556" defer></script>
+  <link rel="stylesheet" href="styles.css?v=94fbe9c35567">
+  <link rel="stylesheet" href="governance.css?v=1f50c6b7910c">
+  <script src="seed.js?v=2770ea71d042" defer></script>
+  <script src="orders.js?v=b64d337a964f" defer></script>
   <script src="workflow.js?v=700042a23d5b" defer></script>
   <script src="answers.js?v=ad4884c4e28a" defer></script>
   <script src="tagging.js?v=49b1637a43a5" defer></script>
-  <script src="demo.js?v=8bcabe508897" defer></script>
-  <script src="app.js?v=8222f9fab56f" defer></script>
+  <script src="demo.js?v=7c88348fe7a7" defer></script>
+  <script src="governance-checks.js?v=1f64fb16acb7" defer></script>
+  <script src="governance.js?v=f8dd86b463c7" defer></script>
+  <script src="app.js?v=35e7e7bc1301" defer></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11c0 5 3.7 8.7 8.5 11 4.8-2.3 8.5-6 8.5-11V5.5L12 2Z"/><path d="m8 11.5 2.8 2.8L16.5 9"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.3"/></symbol>
     <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.8" rx="8" ry="3.3"/><path d="M4 5.8v12.4c0 1.8 3.6 3.3 8 3.3s8-1.5 8-3.3V5.8M4 12c0 1.8 3.6 3.3 8 3.3s8-1.5 8-3.3"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5.6c-2.7-1.8-6.3-2-9-1v14c2.7-1 6.3-.8 9 1 2.7-1.8 6.3-2 9-1v-14c-2.7-1-6.3-.8-9 1Zm0 0v14"/></symbol>
@@ -52,6 +59,8 @@
     <nav class="nav">
       <a href="#overview" data-nav="overview"><svg><use href="#i-grid"/></svg>工作台首页</a>
       <a href="#data" data-nav="data"><svg><use href="#i-database"/></svg>数据处理</a>
+      <a href="#governance" data-nav="governance" aria-controls="gov-links"><svg><use href="#i-shield"/></svg>数据治理<svg class="gov-arrow"><use href="#i-chevron"/></svg></a>
+      <div id="gov-links" hidden></div>
       <a href="#knowledge" data-nav="knowledge"><svg><use href="#i-book"/></svg>业务知识库</a>
       <a href="#images" data-nav="images"><svg><use href="#i-tag"/></svg>图片标签</a>
       <a href="#datasets" data-nav="datasets"><svg><use href="#i-package"/></svg>数据集管理</a>
@@ -76,20 +85,6 @@
 
       <section id="view-overview" data-view="overview" aria-labelledby="overview-title">
         <div class="page-heading"><div><h1 id="overview-title">业务数据工作台</h1><p>从业务数据接入到数据集交付、千问能力评测与业务应用。</p></div><a class="button button-outline page-action" href="#data"><svg><use href="#i-database"/></svg>管理数据</a></div>
-        <section class="panel workflow-map" aria-labelledby="workflow-title">
-          <div class="panel-heading"><div><h2 id="workflow-title">端到端数据生产流程</h2><p>选择一个阶段，查看当前进度和可执行操作。</p></div><button class="button button-outline" type="button" id="workflow-refresh"><svg><use href="#i-refresh"/></svg><span id="workflow-refresh-label">刷新进度</span></button></div>
-          <div class="workflow-path" aria-label="流程阶段">
-            <button class="workflow-node" type="button" data-workflow-stage="sources" aria-pressed="false" aria-controls="workflow-stage-detail"><span class="workflow-node-top"><span class="tile-icon cyan"><svg><use href="#i-database"/></svg></span><span class="workflow-step">01</span></span><strong>数据来源</strong><small data-workflow-summary="sources">—</small></button>
-            <button class="workflow-node" type="button" data-workflow-stage="intake" aria-pressed="false" aria-controls="workflow-stage-detail"><span class="workflow-node-top"><span class="tile-icon blue"><svg><use href="#i-refresh"/></svg></span><span class="workflow-step">02</span></span><strong>同步接入</strong><small data-workflow-summary="intake">—</small></button>
-            <button class="workflow-node" type="button" data-workflow-stage="production" aria-pressed="true" aria-controls="workflow-stage-detail"><span class="workflow-node-top"><span class="tile-icon aqua"><svg><use href="#i-grid"/></svg></span><span class="workflow-step">03</span></span><strong>数据生产</strong><small data-workflow-summary="production">—</small></button>
-            <button class="workflow-node" type="button" data-workflow-stage="datasets" aria-pressed="false" aria-controls="workflow-stage-detail"><span class="workflow-node-top"><span class="tile-icon cyan"><svg><use href="#i-package"/></svg></span><span class="workflow-step">04</span></span><strong>数据集管理</strong><small data-workflow-summary="datasets">—</small></button>
-            <button class="workflow-node" type="button" data-workflow-stage="delivery" aria-pressed="false" aria-controls="workflow-stage-detail"><span class="workflow-node-top"><span class="tile-icon sky"><svg><use href="#i-download"/></svg></span><span class="workflow-step">05</span></span><strong>数据集交付</strong><small data-workflow-summary="delivery">—</small></button>
-            <button class="workflow-node" type="button" data-workflow-stage="training" aria-pressed="false" aria-controls="workflow-stage-detail"><span class="workflow-node-top"><span class="tile-icon blue"><svg><use href="#i-code"/></svg></span><span class="workflow-step">06</span></span><strong>模型开发与训练</strong><small data-workflow-summary="training">—</small></button>
-            <button class="workflow-node" type="button" data-workflow-stage="evaluation" aria-pressed="false" aria-controls="workflow-stage-detail"><span class="workflow-node-top"><span class="tile-icon aqua"><svg><use href="#i-check"/></svg></span><span class="workflow-step">07</span></span><strong>能力评测</strong><small data-workflow-summary="evaluation">—</small></button>
-            <button class="workflow-node" type="button" data-workflow-stage="deployment" aria-pressed="false" aria-controls="workflow-stage-detail"><span class="workflow-node-top"><span class="tile-icon sky"><svg><use href="#i-monitor"/></svg></span><span class="workflow-step">08</span></span><strong>业务部署</strong><small data-workflow-summary="deployment">当前工作台入口</small></button>
-          </div>
-          <section class="workflow-stage-detail" id="workflow-stage-detail" aria-live="polite"></section>
-        </section>
         <div class="overview-top">
           <section class="ask-hero" aria-labelledby="hero-title">
             <div class="hero-graphic" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -132,6 +127,30 @@
           <section class="panel overview-panel" aria-labelledby="chart-title"><div class="panel-heading"><div><h2 id="chart-title">净销售额趋势</h2><p>按月汇总 · 人民币元</p></div><span class="chart-legend"><span></span>净销售额</span></div><div id="sales-chart" class="chart" aria-label="近月净销售额"></div></section>
           <section class="panel overview-panel" aria-labelledby="home-doc-title"><div class="panel-heading"><div><h2 id="home-doc-title">已入库文档</h2><p>点击查看原始业务口径</p></div><a href="#knowledge" class="text-link">查看全部<svg><use href="#i-arrow"/></svg></a></div><div id="overview-documents" class="document-list" aria-live="polite"></div></section>
         </div>
+      </section>
+
+      <section id="view-governance" data-view="governance" aria-labelledby="gov-title" hidden>
+        <div class="page-heading">
+          <div><h1 id="gov-title">数据治理</h1><p>统一业务口径，检查订单、知识文档和图片标签的质量。</p></div>
+          <div class="gov-actions">
+            <button type="button" id="gov-refresh" class="button button-outline"><svg><use href="#i-refresh"/></svg>刷新</button>
+            <a href="#governance/quality" id="gov-run" class="button button-primary"><svg><use href="#i-shield"/></svg>运行质检</a>
+          </div>
+        </div>
+        <nav id="gov-mobile" aria-label="数据治理功能"></nav>
+        <div class="notice" id="gov-notice" role="status" hidden></div>
+        <div id="gov-summary" aria-label="治理概况"></div>
+        <section class="panel content-panel" id="gov-panel" aria-labelledby="gov-heading" hidden>
+          <div class="panel-heading">
+            <div><h2 id="gov-heading"></h2><p id="gov-info"></p></div>
+            <div class="gov-actions" id="gov-actions"></div>
+          </div>
+          <div id="gov-content"></div>
+        </section>
+        <dialog id="gov-dialog" aria-labelledby="gov-dialog-title">
+          <div class="dialog-header"><h2 id="gov-dialog-title"></h2><button type="button" class="icon-button" id="gov-close" aria-label="关闭窗口"><svg><use href="#i-close"/></svg></button></div>
+          <div id="gov-dialog-body"></div>
+        </dialog>
       </section>
 
       <section id="view-datasets" data-view="datasets" aria-labelledby="datasets-title" hidden>
@@ -181,7 +200,7 @@
       </section>
 
       <section id="view-data" data-view="data" aria-labelledby="data-title" hidden>
-        <div class="page-heading"><div><h1 id="data-title">数据处理</h1><p>清洗并保存业务订单，也可以把业务文档导入知识库。</p></div></div>
+        <div class="page-heading"><div><h1 id="data-title">数据处理</h1><p>清洗并保存业务订单，也可以把业务文档导入知识库。</p></div><a class="button button-outline page-action" href="#governance/quality"><svg><use href="#i-shield"/></svg>查看数据质控</a></div>
         <div class="action-grid">
           <section class="panel action-card"><span class="tile-icon cyan"><svg><use href="#i-refresh"/></svg></span><h2 id="sync-heading">同步模拟业务系统</h2><p id="sync-description">拉取内置的样例销售订单，演示数据接入流程。</p><button type="button" id="sync-orders" class="button button-primary"><svg><use href="#i-refresh"/></svg><span id="sync-label">同步样例订单</span></button></section>
           <section class="panel action-card"><span class="tile-icon blue"><svg><use href="#i-upload"/></svg></span><h2>导入业务订单</h2><p>上传业务系统导出的 CSV。通过订单编号识别重复记录。</p><button type="button" id="import-orders" class="button button-outline"><svg><use href="#i-upload"/></svg>选择 CSV</button><input id="orders-file" type="file" accept=".csv,text/csv" hidden><details class="schema"><summary>查看 CSV 字段</summary><p>订单号、订单日期、区域、渠道、商品、数量、订单金额、退款金额（可选）、订单状态</p></details></section>

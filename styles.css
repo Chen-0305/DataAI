@@ -77,30 +77,6 @@ svg { inline-size: 20px; block-size: 20px; flex: none; fill: none; stroke: curre
 .page-heading p { margin-block-start: 7px; color: var(--muted); font-size: 14px; }
 .page-action { flex: none; }
 
-.workflow-map { margin-block-end: 19px; padding: 19px; }
-.workflow-map .panel-heading { flex-wrap: wrap; }
-.workflow-path { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px 18px; }
-.workflow-node { position: relative; display: grid; gap: 3px; min-inline-size: 0; align-content: start; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: white; text-align: start; }
-.workflow-node:not(:nth-child(4n))::after { content: "→"; position: absolute; inset-inline-end: -15px; inset-block-start: 35%; color: var(--quiet); pointer-events: none; }
-.workflow-node:hover { background: var(--tint); }
-.workflow-node[aria-pressed="true"] { border-color: var(--selected-line); background: var(--selected); }
-.workflow-node-top { display: flex; justify-content: space-between; align-items: start; gap: 4px; margin-block-end: 2px; }
-.workflow-node .tile-icon { inline-size: 29px; block-size: 29px; border-radius: 8px; }
-.workflow-node .tile-icon svg { inline-size: 16px; block-size: 16px; }
-.workflow-step { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.workflow-node strong { font-size: 14px; line-height: 1.35; }
-.workflow-node small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.workflow-stage-detail { margin-block-start: 13px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--tint); }
-.workflow-stage-detail h3 { margin-block-end: 3px; font-size: 15px; }
-.workflow-stage-detail > p { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-.workflow-stage-detail > p code { color: var(--brand-dark); }
-.workflow-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 6px; margin-block-start: 8px; }
-.workflow-link { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-block-size: 44px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--brand-dark); }
-.workflow-link:hover { border-color: var(--selected-line); background: var(--cyan); }
-.workflow-link strong, .workflow-link small { display: block; }
-.workflow-link strong { font-size: 13px; }
-.workflow-link small { color: var(--muted); font-size: 12px; }
-.workflow-link svg { inline-size: 15px; block-size: 15px; }
 #workflow-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .workflow-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
 .workflow-form .field-label { flex: 1 1 230px; max-inline-size: 370px; }
@@ -462,10 +438,6 @@ button.tag-pill:hover { background: var(--selected); }
   .trace-stage:not(:last-child)::after { display: none; }
   .trace-sample-pane, .trace-field-pane { padding: 8px; }
   .trace-table :is(td, th) { padding-inline: 4px; }
-  .workflow-map { padding: 12px; }
-  .workflow-path { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; }
-  .workflow-node:not(:nth-child(4n))::after { display: none; }
-  .workflow-node:nth-child(odd)::after { content: "→"; position: absolute; display: block; inset-inline-end: -13px; inset-block-start: 35%; color: var(--quiet); pointer-events: none; }
   .workflow-answers { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
