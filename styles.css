@@ -80,7 +80,7 @@ svg { inline-size: 20px; block-size: 20px; flex: none; fill: none; stroke: curre
 #workflow-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .workflow-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
 .workflow-form .field-label { flex: 1 1 230px; max-inline-size: 370px; }
-.workflow-form select, .workflow-result-heading select { inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding: 6px 8px; border: 1px solid var(--control-line); border-radius: 8px; background: white; color: var(--ink); font: inherit; font-size: 13px; font-weight: 450; }
+.workflow-form select { inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding: 6px 8px; border: 1px solid var(--control-line); border-radius: 8px; background: white; color: var(--ink); font: inherit; font-size: 13px; font-weight: 450; }
 .workflow-help { margin-block-start: 7px; color: var(--muted); font-size: 13px; }
 .workflow-record-grid, .workflow-delivery-grid { display: grid; grid-template-columns: minmax(195px, .62fr) minmax(0, 1fr); gap: 15px; align-items: start; }
 .workflow-delivery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -93,19 +93,6 @@ button.workflow-list-item:hover { background: var(--tint); }
 .workflow-artifact-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 10px; }
 .workflow-list-item .workflow-artifact-actions { margin: 2px 0 0; }
 .workflow-json { max-block-size: 300px; overflow: auto; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--tint); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.workflow-result-heading { align-items: end; flex-wrap: wrap; }
-.workflow-result-heading .field-label { max-inline-size: min(300px, 100%); }
-.workflow-score-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(105px, 100%), 1fr)); gap: 7px; }
-.workflow-case-list { display: grid; gap: 8px; margin-block-start: 10px; }
-.workflow-case { padding: 10px; border: 1px solid var(--line); border-radius: 9px; overflow-wrap: anywhere; }
-.workflow-case-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px; }
-.workflow-case h3 { font-size: 14px; }
-.workflow-case .trace-outcome { flex: none; }
-.workflow-answers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px; margin-block-start: 7px; }
-.workflow-answers div { min-inline-size: 0; padding: 7px; border-radius: 6px; background: var(--tint); }
-.workflow-answers strong { color: var(--label); font-size: 12px; }
-.workflow-answers p { font-size: 13px; white-space: pre-wrap; }
-.workflow-case-error { margin-block-start: 6px; color: #842f2b; font-size: 13px; }
 
 .button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-block-size: 44px; inline-size: fit-content; max-inline-size: 100%; padding: 8px 14px; border: 1px solid transparent; border-radius: 9px; font-size: 13px; font-weight: 650; line-height: 1.4; transition: background .16s, border-color .16s, color .16s; }
 .button svg { inline-size: 17px; block-size: 17px; }
@@ -438,7 +425,6 @@ button.tag-pill:hover { background: var(--selected); }
   .trace-stage:not(:last-child)::after { display: none; }
   .trace-sample-pane, .trace-field-pane { padding: 8px; }
   .trace-table :is(td, th) { padding-inline: 4px; }
-  .workflow-answers { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

@@ -117,8 +117,8 @@
 }
 @media (max-width: 735px) {
   #gov-links, .nav .gov-arrow { display: none; }
-  #gov-mobile { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 5px; margin-block-end: 13px; background: white; border: 1px solid var(--line); border-radius: 12px; }
-  #gov-mobile a { display: flex; justify-content: center; align-items: center; gap: 5px; padding: 10px 1px; font-size: 12px; color: var(--label); border-radius: 7px; }
+  #gov-mobile { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; margin-block-end: 13px; background: white; border: 1px solid var(--line); border-radius: 12px; }
+  #gov-mobile a { display: flex; flex: 1 1 calc(100% / 3 - 4px); justify-content: center; align-items: center; gap: 5px; padding: 10px 1px; font-size: 12px; color: var(--label); border-radius: 7px; }
   #gov-mobile [aria-current] { background: var(--selected); color: var(--brand-dark); font-weight: 700; }
   #gov-mobile svg { inline-size: 15px; block-size: 15px; }
 }
