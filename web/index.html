@@ -57,7 +57,6 @@
       <a href="#knowledge" data-nav="knowledge"><svg><use href="#i-book"/></svg>业务知识库</a>
       <a href="#images" data-nav="images"><svg><use href="#i-tag"/></svg>图片标签</a>
       <a href="#datasets" data-nav="datasets"><svg><use href="#i-package"/></svg>数据集管理</a>
-      <a href="#evaluation" data-nav="evaluation"><svg><use href="#i-check"/></svg>能力评测</a>
       <a href="#ask" data-nav="ask"><svg><use href="#i-spark"/></svg>智能问数</a>
     </nav>
     <div class="sidebar-footer" aria-label="运行环境">
@@ -77,7 +76,7 @@
       <div class="notice notice-error" id="workflow-error" hidden role="alert"><span id="workflow-error-message"></span><button class="subtle-button" id="workflow-retry" type="button">重试</button></div>
 
       <section id="view-overview" data-view="overview" aria-labelledby="overview-title">
-        <div class="page-heading"><div><h1 id="overview-title">业务数据工作台</h1><p>从业务数据接入到数据集交付、千问能力评测与业务应用。</p></div><a class="button button-outline page-action" href="#data"><svg><use href="#i-database"/></svg>管理数据</a></div>
+        <div class="page-heading"><div><h1 id="overview-title">业务数据工作台</h1><p>接入和治理业务数据，生成数据集并查询经营情况。</p></div><a class="button button-outline page-action" href="#data"><svg><use href="#i-database"/></svg>管理数据</a></div>
         <div class="overview-top">
           <section class="ask-hero" aria-labelledby="hero-title">
             <div class="hero-graphic" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -147,12 +146,12 @@
       </section>
 
       <section id="view-datasets" data-view="datasets" aria-labelledby="datasets-title" hidden>
-        <div class="page-heading"><div><h1 id="datasets-title">数据集管理</h1><p>从本机数据生成版本、检查样本并交付 JSONL。</p></div><a class="button button-outline page-action" href="#evaluation"><svg><use href="#i-check"/></svg>查看能力评测</a></div>
+        <div class="page-heading"><div><h1 id="datasets-title">数据集管理</h1><p>生成数据集版本、检查样本并交付 JSONL。</p></div></div>
         <div id="workflow-dataset-notice" class="notice" role="status" hidden></div>
         <section class="panel content-panel" id="dataset-build-panel" aria-labelledby="dataset-build-title">
           <div class="panel-heading"><div><h2 id="dataset-build-title">生成数据集版本</h2><p>每次生成都会保存一个固定版本。</p></div></div>
           <form id="dataset-build-form" class="workflow-form">
-            <label class="field-label" for="dataset-kind">数据集类型<select id="dataset-kind"><option value="orders">清洗后订单数据</option><option value="pretrain">预训练文本语料</option><option value="sft">SFT 指令数据</option><option value="evaluation">能力评测集</option><option value="rag">知识检索语料（RAG）</option><option value="image_labels">已复核图片标签</option></select></label>
+            <label class="field-label" for="dataset-kind">数据集类型<select id="dataset-kind"><option value="orders">清洗后订单数据</option><option value="pretrain">预训练文本语料</option><option value="sft">SFT 指令数据</option><option value="rag">知识检索语料（RAG）</option><option value="image_labels">已复核图片标签</option></select></label>
             <button class="button button-primary" id="dataset-build" type="submit"><svg><use href="#i-plus"/></svg>生成版本</button>
           </form>
           <p class="workflow-help" id="dataset-kind-help"></p>
@@ -164,7 +163,6 @@
               <a class="button button-outline" id="dataset-download" download><svg><use href="#i-download"/></svg>下载 JSONL</a>
               <button class="button button-primary" type="button" id="dataset-deliver"><svg><use href="#i-package"/></svg>登记交付</button>
               <button class="button button-outline" type="button" id="dataset-training"><svg><use href="#i-code"/></svg>准备训练材料</button>
-              <a class="button button-outline" id="dataset-review-link" href="#evaluation"><svg><use href="#i-check"/></svg>运行评测</a>
             </div>
             <div id="dataset-preview"></div>
           </section>
@@ -173,23 +171,6 @@
           <section class="panel content-panel" id="dataset-delivery-panel" aria-labelledby="dataset-delivery-title"><div class="panel-heading"><div><h2 id="dataset-delivery-title">交付记录</h2><p>登记后的版本可在工作台下载。</p></div></div><div id="dataset-delivery-list" class="workflow-list"></div></section>
           <section class="panel content-panel" id="dataset-training-panel" aria-labelledby="dataset-training-title"><div class="panel-heading"><div><h2 id="dataset-training-title">训练材料</h2><p>从 SFT 版本准备 JSONL 与训练清单。</p></div></div><div id="dataset-training-list" class="workflow-list"></div></section>
         </div>
-      </section>
-
-      <section id="view-evaluation" data-view="evaluation" aria-labelledby="evaluation-title" hidden>
-        <div class="page-heading"><div><h1 id="evaluation-title">能力评测</h1><p>用已有标准答案的评测集检查千问的作答表现。</p></div><a class="button button-outline page-action" href="#datasets"><svg><use href="#i-package"/></svg>管理评测集</a></div>
-        <div id="workflow-evaluation-notice" class="notice" role="status" hidden></div>
-        <section class="panel content-panel" aria-labelledby="evaluation-run-title">
-          <div class="panel-heading"><div><h2 id="evaluation-run-title">运行评测</h2><p>点击运行后，所选版本的评测题会发送给阿里云百炼。</p></div></div>
-          <form class="workflow-form" id="evaluation-form">
-            <label class="field-label" for="evaluation-dataset">评测集版本<select id="evaluation-dataset"><option value="">请先生成评测集</option></select></label>
-            <button class="button button-primary" id="evaluation-run" type="submit" disabled><svg><use href="#i-spark"/></svg>运行千问评测</button>
-          </form>
-        </section>
-        <section class="panel content-panel" aria-labelledby="evaluation-result-title">
-          <div class="panel-heading workflow-result-heading"><div><h2 id="evaluation-result-title">评测结果</h2><p id="evaluation-result-description"></p></div><label class="field-label" id="evaluation-history-control" for="evaluation-history" hidden>历史评测<select id="evaluation-history"></select></label></div>
-          <div class="workflow-score-grid" id="evaluation-scores"></div>
-          <div class="workflow-case-list" id="evaluation-cases"></div>
-        </section>
       </section>
 
       <section id="view-data" data-view="data" aria-labelledby="data-title" hidden>

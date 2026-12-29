@@ -25,7 +25,6 @@ from document_extract import DOCUMENT_FORMATS
 from governance_store import GovernanceConflict, GovernanceStore
 from image_store import BusinessImageConflict, IMAGE_EXTENSIONS, ImageStore, TagConflict
 from intelligence import NoRedirect, Qwen, ServiceError, ask
-from workflow_evaluation import run_evaluation
 from workflow_store import WorkflowStore
 
 
@@ -135,36 +134,11 @@ class ImageTagger:
                 self.active.remove(image_id)
 
 
-class WorkflowService:
-    def __init__(self, db_path, qwen):
-        self.store = WorkflowStore(db_path)
-        self.qwen = qwen
-        self.evaluation_lock = Lock()
-
-    def evaluate(self, dataset_id):
-        if type(dataset_id) is not int or not 1 <= dataset_id < 10**18:
-            raise ServiceError("请选择一个评测数据集。")
-        dataset = self.store.dataset(dataset_id)
-        if dataset is None:
-            raise ServiceError("找不到该数据集。", 404)
-        if dataset["kind"] != "evaluation":
-            raise ServiceError("请选择评测数据集运行模型评测。")
-        if not self.qwen.configured:
-            raise ServiceError("百炼 API Key 尚未配置，暂时无法运行千问评测。", 503)
-        if not self.evaluation_lock.acquire(blocking=False):
-            raise ServiceError("已有评测在运行，请稍后重试。", 429)
-        try:
-            report = run_evaluation(self.qwen, self.store.dataset_records(dataset_id))
-            return self.store.record_evaluation(dataset_id, report)
-        finally:
-            self.evaluation_lock.release()
-
-
 class Application(ThreadingHTTPServer):
     def __init__(self, port, store, db_path, source, qwen, *, lan=None, image_tagger=None, workflow=None):
         self.store = store
         self.governance = GovernanceStore(db_path)
-        self.workflow = workflow if workflow is not None else WorkflowService(db_path, qwen)
+        self.workflow = workflow if workflow is not None else WorkflowStore(db_path)
         self.image_tagger = image_tagger if image_tagger is not None else ImageTagger(ImageStore(db_path), qwen)
         self.images = self.image_tagger.images
         self.db_path = db_path
@@ -238,9 +212,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/governance":
             self.write_json(self.server.governance.overview())
         elif path == "/api/workflow":
-            self.write_json(self.server.workflow.store.overview())
+            self.write_json(self.server.workflow.overview())
         elif (dataset_path := DATASET_PATH.fullmatch(path)) and dataset_path[2] in {None, "download"}:
-            workflow = self.server.workflow.store
+            workflow = self.server.workflow
             dataset_id = int(dataset_path[1])
             dataset = workflow.dataset(dataset_id)
             if dataset is None:
@@ -253,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
                 filename = f"dataai-{dataset['kind']}-v{dataset['version']}.jsonl"
                 self.write_body(ndjson.encode("utf-8"), "application/x-ndjson; charset=utf-8", download_name=filename)
         elif match := TRAINING_MANIFEST_PATH.fullmatch(path):
-            training = self.server.workflow.store.training(int(match[1]))
+            training = self.server.workflow.training(int(match[1]))
             if training is None:
                 raise ServiceError("找不到该训练准备记录。", 404)
             manifest = json.dumps(training["manifest"], ensure_ascii=False, indent=2).encode("utf-8")
@@ -315,15 +289,11 @@ class Handler(BaseHTTPRequestHandler):
             self.write_json({"document": store.add_document(filename, content)}, 201)
         elif path == "/api/workflow/datasets":
             payload = self.read_json(2048)
-            dataset = self.server.workflow.store.create_dataset(payload.get("kind"))
+            dataset = self.server.workflow.create_dataset(payload.get("kind"))
             self.write_json({"dataset": dataset}, 201)
-        elif path == "/api/workflow/evaluations":
-            payload = self.read_json(2048)
-            evaluation = self.server.workflow.evaluate(payload.get("dataset_id"))
-            self.write_json({"evaluation": evaluation}, 201)
         elif (dataset_path := DATASET_PATH.fullmatch(path)) and dataset_path[2] in {"deliver", "training"}:
             self.read_json(2048)
-            workflow = self.server.workflow.store
+            workflow = self.server.workflow
             dataset_id = int(dataset_path[1])
             if dataset_path[2] == "deliver":
                 key, record = "delivery", workflow.record_delivery(dataset_id)
@@ -498,7 +468,7 @@ def cli():
         with ExitStack() as servers:
             store = Store(db_path)
             image_tagger = ImageTagger(ImageStore(db_path), qwen)
-            workflow = WorkflowService(db_path, qwen)
+            workflow = WorkflowStore(db_path)
             app = servers.enter_context(Application(args.port, store, db_path, source, qwen, image_tagger=image_tagger, workflow=workflow))
             lan = None
             if args.lan:

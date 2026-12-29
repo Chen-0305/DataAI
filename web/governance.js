@@ -6,7 +6,6 @@ function createGovernance() {
     standards: ["规范管理", "book", "维护命名、指标口径、质量和安全规范。问答查询只引用已启用的规范。", renderStandards],
     rules: ["治理规则", "sliders", "选择参与质控的检查项。开关只影响质控报告，不改变导入校验和入库结果。", renderRules],
     tags: ["标签适用范围", "tag", "查看每个标签覆盖的图片数，同一张图片可同时有多种来源的标签。", renderTags],
-    tests: ["测试库", "check", "用固定样例验证治理规则，包括已停用的规则。测试不会改动业务数据。", renderTests],
     quality: ["数据质控", "monitor", "按启用的规则检查最近一批订单、全部知识文档和图片。", renderQuality],
     insights: ["数据洞察", "chart", "对比最近一批订单的处理结果，查看当前业务资料和各类数据集的最新版本。", renderInsights],
   };
@@ -22,7 +21,6 @@ function createGovernance() {
   let current, catalog, status, images, checks;
   let version = 0;
   let saving = false;
-  let testResults = null;
   let filters = { keyword: "", category: "", state: "" };
 
   function link(text, href, className = "text-link") {
@@ -323,7 +321,6 @@ function createGovernance() {
         rule.enabled ? badge("已启用", "good") : badge("已停用"),
         button(toggle, () => save({ rule: rule.id, enabled: !rule.enabled }, "已" + toggle + "“" + rule.name + "”。"))];
     }));
-    actions.append(link("查看测试库", url("tests"), "button button-outline"));
   }
 
   function renderTags() {
@@ -345,62 +342,6 @@ function createGovernance() {
           button("查看图片", () => showGovernedImages(item.name))]), "没有匹配的标签。可在图片标签页复核或补充标签。");
     }
     toolbar.addEventListener("input", draw);
-    draw();
-  }
-
-  function renderTests() {
-    const cases = [
-      ["无效订单日期", "2026-11-31", "拒绝", "order_date"],
-      ["非法订单金额", "未知", "拒绝", "amount"],
-      ["订单号缺失", "空值", "拒绝", "order_id"],
-      ["批内订单重复", "第二次提交相同订单号", "跳过", "duplicate"],
-      ["知识文档缺少来源", "仅填写文档标题", "提示问题", "documents"],
-      ["图片尚未复核", "仅有千问建议", "提示问题", "images"],
-      ["已确认的图片", "已复核且有正式标签", "通过", "reviewed"],
-    ];
-    const report = element("div");
-    const count = element("span", "section-hint");
-    const run = button("运行测试", async () => {
-      run.disabled = true;
-      count.textContent = "正在测试…";
-      const ticket = version;
-      try {
-        const result = await request("/api/demo/cleaning");
-        if (ticket !== version) return;
-        const rows = result.import.trace.examples;
-        const fixture = governanceChecks({ documents: [{ title: "样例文档" }] }, [
-          { filename: "pending.jpg", review_status: "pending", suggested_tags: ["水果"] },
-          { filename: "reviewed.jpg", review_status: "reviewed", tags: ["水果"] },
-        ]);
-        const issues = (id) => fixture.rules.find((r) => r.id === id).issues;
-        testResults = cases.map(([, , , id]) => {
-          if (id === "documents") return issues(id).length ? "提示问题" : "通过";
-          if (id === "images" || id === "reviewed") {
-            const filename = id === "images" ? "pending.jpg" : "reviewed.jpg";
-            return issues("images").some((i) => i.label === filename) ? "提示问题" : "通过";
-          }
-          if (id === "duplicate") return rows.some(isBatchDuplicate) ? "跳过" : "未命中";
-          const rejected = rows.find((r) => r.outcome === "rejected" && r.fields.some((f) => f.invalid && f.target === id));
-          return rejected ? "拒绝" : "未命中";
-        });
-        draw();
-      } catch (error) {
-        if (ticket === version) count.textContent = error.message;
-      } finally {
-        run.disabled = false;
-      }
-    }, "button button-primary", "check");
-    actions.append(count, run);
-    content.append(report, element("p", "gov-hint", browserDemo
-      ? "订单用例核对内置样例的清洗记录，文档与图片用例实时执行。"
-      : "订单用例在独立临时数据库执行，文档与图片用例使用内置测试数据。"));
-    function draw() {
-      const passed = cases.filter((row, i) => row[2] === testResults?.[i]).length;
-      count.textContent = testResults ? passed + " / " + cases.length + " 项符合预期" : "共 " + cases.length + " 项";
-      table(report, ["测试用例", "输入", "预期处理", "实际处理", "结果"], cases.map(([name, input, expected], i) =>
-        [element("strong", "", name), input, expected, testResults?.[i] ?? "—", !testResults ? badge("待测试") :
-          testResults[i] === expected ? badge("通过", "good") : badge("不符合", "warn")]));
-    }
     draw();
   }
 

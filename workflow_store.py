@@ -11,7 +11,6 @@ DATASET_NAMES = {
     "orders": "清洗后订单数据",
     "pretrain": "预训练文本语料",
     "sft": "监督微调问答集",
-    "evaluation": "模型评测集",
     "rag": "知识检索文本集",
     "image_labels": "人工复核图片标签集",
 }
@@ -39,22 +38,14 @@ CREATE TABLE IF NOT EXISTS workflow_handoffs (
     operation TEXT NOT NULL CHECK (operation IN ('delivery', 'training')),
     created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS workflow_evaluations (
-    id INTEGER PRIMARY KEY,
-    dataset_id INTEGER NOT NULL REFERENCES workflow_datasets(id),
-    report TEXT NOT NULL,
-    created_at TEXT NOT NULL
-);
 """
-DATASETS = "SELECT id, kind, name, version, record_count AS count, preview, created_at FROM workflow_datasets"
-HANDOFFS = """
+# Keep archived datasets and their handoffs intact in existing workspaces.
+ACTIVE_DATASETS = "(SELECT * FROM workflow_datasets WHERE kind <> 'evaluation')"
+DATASETS = f"SELECT id, kind, name, version, record_count AS count, preview, created_at FROM {ACTIVE_DATASETS}"
+HANDOFFS = f"""
 SELECT h.id, h.dataset_id, h.operation, h.created_at, d.name AS dataset_name, d.kind,
        d.version, d.record_count AS count
-FROM workflow_handoffs h JOIN workflow_datasets d ON d.id = h.dataset_id
-"""
-EVALUATIONS = """
-SELECT e.id, e.dataset_id, e.report, e.created_at, d.name AS dataset_name, d.version
-FROM workflow_evaluations e JOIN workflow_datasets d ON d.id = e.dataset_id
+FROM workflow_handoffs h JOIN {ACTIVE_DATASETS} d ON d.id = h.dataset_id
 """
 
 
@@ -93,12 +84,6 @@ def _handoff_public(row):
             "dataset": {"id": row["dataset_id"], "name": row["dataset_name"], "version": row["version"],
                         "count": row["count"], "format": "jsonl-messages", "download_url": result["download_url"]},
         }
-    return result
-
-
-def _evaluation_public(row):
-    result = json.loads(row["report"])
-    result.update({key: row[key] for key in ("id", "dataset_id", "dataset_name", "version", "created_at")})
     return result
 
 
@@ -166,11 +151,31 @@ def _image_label_records(db, tables):
                "tags": json.loads(row["tags"]), "reviewed_at": row["reviewed_at"], "business_sources": sources}
 
 
-def _records_for(db, kind):
-    if kind in ("sft", "evaluation"):
-        from workflow_evaluation import evaluation_cases, sft_examples
+def _sft_examples():
+    """Return training examples in chat-message JSONL format, one object per line."""
+    system = "你是 DataAI 的订单知识助手。请按销售指标口径和订单规则用中文简洁回答。"
+    examples = (
+        ("一笔已退款订单金额 1,250 元，实际退回 350 元。这笔订单还计多少净销售额？",
+         "计 900 元净销售额。部分退款后按订单金额减实际退款金额计算。"),
+        ("已完成、已退款、已取消和待付款各有 1 笔，订单总量与已完成订单数分别是多少？",
+         "订单总量为 4 笔，包含所有状态。已完成订单数为 1 笔，只统计状态为已完成的订单。"),
+        ("做各区域的销售榜时，应该按什么金额和顺序排？",
+         "先按区域汇总净销售额，再按净销售额从高到低排列。"),
+        ("上期净销售额为 0 元，本期为 300 元，怎么展示环比增长率？",
+         "应展示为无法计算。环比增长率以上期净销售额为分母，上期为零时没有可计算值。"),
+        ("直营网点和经销渠道可以合成一个渠道统计吗？",
+         "按订单记录的渠道归属统计，直营网点和经销渠道分别列示。"),
+    )
+    return [{"messages": [
+        {"role": "system", "content": system},
+        {"role": "user", "content": question},
+        {"role": "assistant", "content": answer},
+    ]} for question, answer in examples]
 
-        return sft_examples() if kind == "sft" else evaluation_cases()
+
+def _records_for(db, kind):
+    if kind == "sft":
+        return _sft_examples()
     tables = _tables(db)
     if kind == "orders":
         return _order_records(db, tables)
@@ -201,7 +206,6 @@ class WorkflowStore:
                 "datasets": [_dataset_public(row) for row in db.execute(DATASETS + " ORDER BY id DESC")],
                 "deliveries": [_handoff_public(row) for row in handoffs if row["operation"] == "delivery"],
                 "training": [_handoff_public(row) for row in handoffs if row["operation"] == "training"],
-                "evaluations": [_evaluation_public(row) for row in db.execute(EVALUATIONS + " ORDER BY e.id DESC")],
             }
 
     def create_dataset(self, kind):
@@ -237,7 +241,7 @@ class WorkflowStore:
     def dataset_records(self, dataset_id):
         with closing(self._connect()) as db, db:
             db.execute("BEGIN")
-            if db.execute("SELECT id FROM workflow_datasets WHERE id = ?", (dataset_id,)).fetchone() is None:
+            if db.execute(f"SELECT id FROM {ACTIVE_DATASETS} WHERE id = ?", (dataset_id,)).fetchone() is None:
                 return None
             rows = db.execute("SELECT record FROM workflow_dataset_rows WHERE dataset_id = ? ORDER BY position", (dataset_id,))
             return [json.loads(row[0]) for row in rows]
@@ -245,7 +249,7 @@ class WorkflowStore:
     def _record_handoff(self, dataset_id, operation):
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            dataset = db.execute("SELECT kind FROM workflow_datasets WHERE id = ?", (dataset_id,)).fetchone()
+            dataset = db.execute(f"SELECT kind FROM {ACTIVE_DATASETS} WHERE id = ?", (dataset_id,)).fetchone()
             if dataset is None:
                 return None
             if operation == "training" and dataset["kind"] != "sft":
@@ -264,20 +268,3 @@ class WorkflowStore:
         with closing(self._connect()) as db:
             row = db.execute(HANDOFFS + " WHERE h.id = ? AND h.operation = 'training'", (training_id,)).fetchone()
             return _handoff_public(row) if row else None
-
-    def record_evaluation(self, dataset_id, report):
-        if not isinstance(report, dict):
-            raise ValueError("评测报告格式无效。")
-        with closing(self._connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            dataset = db.execute("SELECT kind FROM workflow_datasets WHERE id = ?", (dataset_id,)).fetchone()
-            if dataset is None or dataset["kind"] != "evaluation":
-                raise ValueError("请选择已有的模型评测集。")
-            evaluation_id = db.execute("INSERT INTO workflow_evaluations(dataset_id, report, created_at) VALUES (?, ?, ?)",
-                                       (dataset_id, _json(report), _now())).lastrowid
-            return _evaluation_public(db.execute(EVALUATIONS + " WHERE e.id = ?", (evaluation_id,)).fetchone())
-
-    def evaluation(self, evaluation_id):
-        with closing(self._connect()) as db:
-            row = db.execute(EVALUATIONS + " WHERE e.id = ?", (evaluation_id,)).fetchone()
-            return _evaluation_public(row) if row else None

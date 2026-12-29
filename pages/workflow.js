@@ -6,7 +6,6 @@ function createDemoWorkflow(seed) {
   const records = structuredClone(seed.records);
   const templates = new Map(state.datasets.map((item) => [item.kind, item]));
   const downloads = new Map();
-  const report = state.evaluations[0];
 
   function nextId(items) {
     return items.reduce((highest, row) => Math.max(highest, row.id), 0) + 1;
@@ -119,18 +118,6 @@ function createDemoWorkflow(seed) {
     return { training: structuredClone(item) };
   }
 
-  function replay(dataset) {
-    if (dataset.kind !== "evaluation") throw new Error("请选择评测数据集。");
-    if (!report) throw new Error("暂无可回放的评测记录。");
-    const evaluation = {
-      ...report,
-      ...receipt(dataset, nextId(state.evaluations)),
-      model: report.model.includes("回放") ? report.model : `${report.model} · 样例回放`,
-    };
-    state.evaluations.unshift(evaluation);
-    return { evaluation: structuredClone(evaluation) };
-  }
-
   function jsonLines(dataset) {
     return records[dataset.id].map((row) => JSON.stringify(row)).join("\n") + "\n";
   }
@@ -138,7 +125,6 @@ function createDemoWorkflow(seed) {
   function request(path, payload = {}) {
     if (path === "/api/workflow") return overview();
     if (path === "/api/workflow/datasets") return createDataset(payload.kind);
-    if (path === "/api/workflow/evaluations") return replay(getDataset(payload.dataset_id));
     const match = /^\/api\/workflow\/datasets\/(\d+)(?:\/(download|deliver|training))?$/.exec(path);
     if (match) {
       const dataset = getDataset(Number(match[1]));

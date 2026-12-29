@@ -2,14 +2,12 @@
 
 const browserDemo = window.dataAIPreview;
 const get = (id) => document.getElementById(id);
-const names = { overview: "首页", data: "数据处理", governance: "数据治理", knowledge: "业务知识库", images: "图片标签", datasets: "数据集管理", evaluation: "能力评测", ask: "智能问数" };
-const workflowViews = new Set(["datasets", "evaluation"]);
+const names = { overview: "首页", data: "数据处理", governance: "数据治理", knowledge: "业务知识库", images: "图片标签", datasets: "数据集管理", ask: "智能问数" };
 const workflowAnchors = { "cleaning-trace": "data", "dataset-build-panel": "datasets", "dataset-delivery-panel": "datasets", "dataset-training-panel": "datasets" };
 const datasetKinds = {
   orders: ["清洗后订单数据", "将已校验并入库的订单导出为结构化 JSONL。"],
   pretrain: ["预训练文本语料", "将业务内容整理为可下载的文本语料。"],
   sft: ["SFT 指令数据", "生成用于指令微调的问答材料。"],
-  evaluation: ["能力评测集", "保存有标准答案的业务评测题。"],
   rag: ["知识检索语料（RAG）", "将知识文档导出为供检索使用的语料。"],
   image_labels: ["已复核图片标签", "导出已复核图片的引用、来源和正式标签。"],
 };
@@ -43,8 +41,6 @@ let workflowLoading = false;
 let workflowLoad = 0;
 let workflowError = "";
 let selectedDataset = null;
-let selectedEvaluation = null;
-let selectedEvaluationDataset = null;
 const workflowBusy = new Set();
 
 function element(tag, className, wording) {
@@ -107,7 +103,7 @@ function route() {
   }
   if (anchorView) requestAnimationFrame(() => get(requested).scrollIntoView({ block: "start" }));
   renderWorkflowError();
-  if (workflowViews.has(current) && (previous !== current || !workflow)) refreshWorkflow();
+  if (current === "datasets" && (previous !== current || !workflow)) refreshWorkflow();
 }
 
 // Open a quality finding on its actual page, even for rows beyond the first 25.
@@ -1036,12 +1032,11 @@ function linkUpload(trigger, input, callback) {
 function renderWorkflowError() {
   const current = document.querySelector("[data-view]:not([hidden])")?.dataset.view;
   get("workflow-error-message").textContent = workflowError;
-  get("workflow-error").hidden = !workflowError || !workflowViews.has(current);
+  get("workflow-error").hidden = !workflowError || current !== "datasets";
 }
 
 function renderWorkflow() {
   renderWorkflowDatasets();
-  renderWorkflowEvaluations();
   renderWorkflowError();
 }
 
@@ -1145,69 +1140,11 @@ function renderWorkflowDatasets() {
     get("dataset-deliver").disabled = busy;
     get("dataset-training").hidden = active.kind !== "sft";
     get("dataset-training").disabled = busy;
-    get("dataset-review-link").hidden = active.kind !== "evaluation";
     if (active.preview?.length) preview.replaceChildren(element("pre", "workflow-json", JSON.stringify(active.preview, null, 2)));
     else showEmpty(preview, "该版本没有样本预览。");
   }
   renderWorkflowReceipts("dataset-delivery-list", workflow?.deliveries || [], false);
   renderWorkflowReceipts("dataset-training-list", workflow?.training || [], true);
-}
-
-function workflowFieldValue(value) {
-  if (value === null || value === undefined) return "—";
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
-}
-
-function renderEvaluationCase(item) {
-  const record = element("article", "workflow-case");
-  const heading = element("div", "workflow-case-header");
-  const result = item.error ? "运行错误" : item.passed ? "通过" : "未通过";
-  heading.append(element("h3", "", item.question), element("span", `trace-outcome${result === "通过" ? "" : " rejected"}`, result));
-  const answers = element("div", "workflow-answers");
-  for (const [label, value] of [["预期答案", item.expected], ["千问实际回答", item.predicted]]) {
-    const answer = element("div");
-    answer.append(element("strong", "", label), element("p", "", workflowFieldValue(value)));
-    answers.append(answer);
-  }
-  record.append(heading, answers);
-  if (item.error) record.append(element("p", "workflow-case-error", item.error));
-  return record;
-}
-
-function renderWorkflowEvaluations() {
-  const datasets = (workflow?.datasets || []).filter((item) => item.kind === "evaluation");
-  const selector = get("evaluation-dataset");
-  selector.replaceChildren(...(datasets.length ? datasets.map((item) => new Option(`${item.name} · ${datasetMeta(item)}`, String(item.id))) : [new Option("请先生成评测集", "")]));
-  if (datasets.some((item) => String(item.id) === selectedEvaluationDataset)) selector.value = selectedEvaluationDataset;
-  selectedEvaluationDataset = selector.value || null;
-  const busy = workflowBusy.has("evaluation");
-  selector.disabled = busy || !datasets.length;
-  get("evaluation-run").disabled = busy || !datasets.length;
-  const runs = workflow?.evaluations || [];
-  const current = runs.find((item) => String(item.id) === selectedEvaluation) || runs[0];
-  selectedEvaluation = current ? String(current.id) : null;
-  const history = get("evaluation-history");
-  history.replaceChildren(...runs.map((item) => new Option(`${item.dataset_name} · ${datasetMeta(item)}`, String(item.id))));
-  history.value = selectedEvaluation || "";
-  get("evaluation-history-control").hidden = runs.length <= 1;
-  const result = get("evaluation-cases");
-  const scores = get("evaluation-scores");
-  scores.replaceChildren();
-  if (!current) {
-    get("evaluation-result-description").textContent = "";
-    showEmpty(result, workflowLoading ? "正在读取评测记录…" : "运行评测后可查看指标和逐题结果。");
-    return;
-  }
-  get("evaluation-result-description").textContent = [current.dataset_name, datasetMeta(current), current.model].filter(Boolean).join(" · ");
-  const errorCount = Array.isArray(current.errors) ? current.errors.length : current.errors;
-  const scoreRows = [["题目数", current.total, number], ["通过数", current.passed, number], ["准确率", current.accuracy, percent], ["精确率", current.precision, percent], ["召回率", current.recall, percent], ["F1", current.f1, percent], ["运行错误", errorCount, number]];
-  for (const [label, value, format] of scoreRows) {
-    const score = element("div", "import-stat");
-    score.append(element("span", "", label), element("strong", "", Number.isFinite(value) ? format.format(value) : "—"));
-    scores.append(score);
-  }
-  if (current.results?.length) result.replaceChildren(...current.results.map(renderEvaluationCase));
-  else showEmpty(result, "该次评测没有逐题结果。");
 }
 
 async function runWorkflowAction(key, path, payload, noticeId, collection, field, progress, success) {
@@ -1220,10 +1157,9 @@ async function runWorkflowAction(key, path, payload, noticeId, collection, field
     const response = await request(path, payload);
     const item = response[field];
     if (!item || item.id === undefined || item.id === null) throw new Error("服务未返回操作记录，请刷新后查看。");
-    if (!workflow) workflow = { sources: null, datasets: [], deliveries: [], training: [], evaluations: [] };
+    if (!workflow) workflow = { sources: null, datasets: [], deliveries: [], training: [] };
     workflow[collection] = [item, ...workflow[collection].filter((existing) => String(existing.id) !== String(item.id))];
     if (collection === "datasets") selectedDataset = String(item.id);
-    if (collection === "evaluations") selectedEvaluation = String(item.id);
     workflowLoad += 1;
     workflowLoading = false;
     setNotice(notice, success);
@@ -1248,25 +1184,6 @@ get("dataset-deliver").addEventListener("click", () => {
 });
 get("dataset-training").addEventListener("click", () => {
   if (selectedDataset) runWorkflowAction("training", `/api/workflow/datasets/${encodeURIComponent(selectedDataset)}/training`, {}, "workflow-dataset-notice", "training", "training", "正在准备训练材料…", "训练材料已准备，可下载 JSONL 和训练清单。");
-});
-get("dataset-review-link").addEventListener("click", () => {
-  selectedEvaluationDataset = selectedDataset;
-});
-get("evaluation-dataset").addEventListener("change", (event) => {
-  selectedEvaluationDataset = event.target.value;
-});
-get("evaluation-history").addEventListener("change", (event) => {
-  selectedEvaluation = event.target.value;
-  renderWorkflowEvaluations();
-  get("evaluation-history").focus();
-});
-get("evaluation-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (!selectedEvaluationDataset) return;
-  const item = workflow?.datasets.find((dataset) => String(dataset.id) === selectedEvaluationDataset);
-  if (item) runWorkflowAction("evaluation", "/api/workflow/evaluations", { dataset_id: item.id }, "workflow-evaluation-notice", "evaluations", "evaluation",
-    browserDemo ? "正在载入示例作答…" : "评测进行中，千问正在逐题作答…",
-    browserDemo ? "已回放示例评测，可查看指标和逐题结果。" : "评测已结束，可查看指标与逐题结果。");
 });
 renderDatasetKind();
 

@@ -10,7 +10,6 @@ from tempfile import TemporaryDirectory
 from data_store import COLUMNS, STATUSES, Store, sample_rows
 from image_store import ImageStore
 from intelligence import IMAGE_TAG_PROMPT, MODEL
-from workflow_evaluation import evaluation_cases, run_evaluation
 from workflow_store import WorkflowStore
 
 
@@ -23,17 +22,6 @@ SCRIPTS = ("orders.js", "workflow.js", "answers.js", "tagging.js", "demo.js")
 SHARED_SCRIPTS = ("governance-checks.js", "governance.js", "app.js")
 TRIAL_ORIGIN = "https://dataai-label-48h-7m9q.cwenbin689.chatgpt.site"
 TRIAL_END = datetime(2026, 12, 30, 7, 45, tzinfo=timezone.utc)
-
-
-class SampleAnswers:
-    """Score recorded predictions with the same grading code as the live application."""
-
-    def __init__(self, sample):
-        self.model = sample["model"] + " · 样例回放"
-        self.answers = {case["question"]: sample["predictions"][case["id"]] for case in evaluation_cases()}
-
-    def complete(self, system, payload, *, structured):
-        return {"labels": self.answers[payload["问题"]]}
 
 
 def create_seed(db):
@@ -52,19 +40,15 @@ def create_seed(db):
     image.update(image_ref=LOGO, suggested_at=sample["suggested_at"])
 
     records = {}
-    for kind in ("pretrain", "rag", "image_labels", "sft", "evaluation", "orders"):
+    for kind in ("pretrain", "rag", "image_labels", "sft", "orders"):
         dataset = versions.create_dataset(kind)
         dataset_id = dataset["id"]
         records[dataset_id] = versions.dataset_records(dataset_id)
         if kind == "sft":
             versions.record_delivery(dataset_id)
             versions.prepare_training(dataset_id)
-        if kind == "evaluation":
-            report = run_evaluation(SampleAnswers(sample), records[dataset_id])
-            versions.record_evaluation(dataset_id, report)
 
     workflow = versions.overview()
-    workflow["evaluations"][0]["created_at"] = sample["evaluated_at"]
     for dataset in workflow["datasets"]:
         if dataset["kind"] == "image_labels":
             records[dataset["id"]][0]["image_ref"] = LOGO
@@ -102,9 +86,6 @@ def public_html(trial_enabled):
         '千问智能问数': '智能问数',
         '本机订单数据': '样例订单数据',
         '查询本机数据并引用规则': '查询订单并引用示例规则',
-        '运行千问评测': '回放千问评测',
-        '运行评测': '评测回放',
-        '点击运行后，所选版本的评测题会发送给阿里云百炼。': '回放千问在 4 道示例题上的已保存作答。',
         '文本型 PDF、DOCX、DOC、TXT、Markdown': 'TXT、Markdown',
         '扫描件、图片和音频可后续接入 OCR 与语音转写。': '本机版还支持 PDF、DOCX 和 DOC 文档。',
         'accept=".pdf,.docx,.doc,.txt,.md,.markdown"': 'accept=".txt,.md,.markdown"',
